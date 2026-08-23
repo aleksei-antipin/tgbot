@@ -8,6 +8,7 @@ public enum LlmProvider
 
 public sealed record BotConfig(
     string TelegramBotToken,
+    string? TelegramApiHostIp,
     LlmProvider LlmProvider,
     string LlmModel,
     string? LlmEndpoint,
@@ -16,6 +17,13 @@ public sealed record BotConfig(
     public static BotConfig Load()
     {
         var token = Require("TELEGRAM_BOT_TOKEN");
+
+        var apiHostIp = Optional("TELEGRAM_API_HOST_IP");
+        if (apiHostIp is not null && !System.Net.IPAddress.TryParse(apiHostIp, out _))
+        {
+            throw new InvalidOperationException(
+                $"TELEGRAM_API_HOST_IP содержит невалидный IP-адрес: '{apiHostIp}'.");
+        }
 
         var providerRaw = Require("LLM_PROVIDER");
         var provider = providerRaw.Trim().ToLowerInvariant() switch
@@ -35,7 +43,7 @@ public sealed record BotConfig(
                 "LLM_ENDPOINT обязателен для провайдера ollama (например http://localhost:11434).");
         }
 
-        return new BotConfig(token, provider, model, endpoint, Optional("LLM_API_KEY"));
+        return new BotConfig(token, apiHostIp, provider, model, endpoint, Optional("LLM_API_KEY"));
     }
 
     private static string Require(string name) =>

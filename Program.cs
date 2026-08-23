@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using Telegram.Bot;
 using Telegram.Bot.Types.Enums;
 using TgBot;
@@ -25,8 +27,20 @@ Console.CancelKeyPress += (_, e) =>
     cts.Cancel();
 };
 
-var bot = new TelegramBotClient(config.TelegramBotToken, cancellationToken: cts.Token);
-var me = await bot.GetMe();
+var bot = CreateBotClient();
+
+Telegram.Bot.Types.User me;
+try
+{
+    me = await bot.GetMe();
+}
+catch (Exception ex)
+{
+    Console.Error.WriteLine($"Не удалось связаться с Telegram Bot API: {ex.Message}");
+    Console.Error.WriteLine(
+        "Проверьте сеть. Если провайдер блокирует api.telegram.org, задайте TELEGRAM_API_HOST_IP в .env (см. README).");
+    return 1;
+}
 
 bot.OnError += (exception, source) =>
 {
@@ -72,6 +86,36 @@ catch (OperationCanceledException)
 
 Console.WriteLine("Бот остановлен.");
 return 0;
+
+TelegramBotClient CreateBotClient()
+{
+    if (config.TelegramApiHostIp is not { } ipRaw)
+    {
+        return new TelegramBotClient(config.TelegramBotToken, cancellationToken: cts.Token);
+    }
+
+    // DNS-ответ для api.telegram.org может вести в заблокированную провайдером подсеть.
+    // Соединяемся с явно заданным IP; TLS и SNI остаются на имени хоста.
+    var ip = IPAddress.Parse(ipRaw);
+    var handler = new SocketsHttpHandler
+    {
+        ConnectCallback = async (context, token) =>
+        {
+            var socket = new Socket(ip.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            try
+            {
+                await socket.ConnectAsync(ip, context.DnsEndPoint.Port, token);
+                return new NetworkStream(socket, ownsSocket: true);
+            }
+            catch
+            {
+                socket.Dispose();
+                throw;
+            }
+        },
+    };
+    return new TelegramBotClient(config.TelegramBotToken, new HttpClient(handler), cts.Token);
+}
 
 // Telegram ограничивает сообщение 4096 символами — длинные ответы режем на части.
 async Task SendInChunks(long chatId, string text)
