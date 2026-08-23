@@ -1,0 +1,16 @@
+# Секреты — не коммитятся
+.env
+
+# .NET
+bin/
+obj/
+*.user
+*.suo
+
+# IDE
+.vs/
+.idea/
+.vscode/
+
+# macOS
+.DS_Store
